@@ -1,10 +1,19 @@
-# Cloudflare Pages project (deploy with ./deploy.sh). The API lives in functions/, shares in D1.
+# ZX Draw on Cloudflare Workers (deploy with ./deploy.sh): static files from dist/, the share API in worker.js.
 name = "zx-draw"
-pages_build_output_dir = "dist"
+main = "worker.js"
 compatibility_date = "2025-11-01"
+routes = [{ pattern = "zx-draw.6pin.work", custom_domain = true }]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
 
 [vars]
 SHARE_LIMIT = "20"     # new links per network (IP) per 24 h; the owner key lifts it
+
+[triggers]
+crons = ["17 3 * * *"]  # daily 03:17 UTC: delete shares older than a year
 
 [[d1_databases]]
 binding = "DB"

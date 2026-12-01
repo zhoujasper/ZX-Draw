@@ -1,6 +1,7 @@
 // Shared helpers for the share API (Cloudflare Pages Functions, D1 bound as env.DB).
 export const MAX_BYTES = 200 * 1024;          // one shared page
 export const DAY = 24 * 60 * 60 * 1000;
+export const KEEP = 365 * DAY;               // shares older than this are deleted
 
 export const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } });

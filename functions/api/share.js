@@ -1,5 +1,5 @@
 // POST /api/share  { name, doc }  →  { id, left }   (429 { error: 'limit' } once the address used its shares for the day)
-import { json, sha256, ipHash, isOwner, newId, limitOf, MAX_BYTES, DAY } from './_lib.js';
+import { json, sha256, ipHash, isOwner, newId, limitOf, MAX_BYTES, DAY, KEEP } from './_lib.js';
 
 export async function onRequestPost({ request, env }) {
   const raw = await request.text();
@@ -13,8 +13,9 @@ export async function onRequestPost({ request, env }) {
 
   // the same page shared again gets its old link and costs nothing
   const hash = await sha256(name + '\n' + data);
-  const old = await env.DB.prepare('SELECT id FROM shares WHERE hash = ?').bind(hash).first();
-  if (old) return json({ id: old.id, again: true });
+  const old = await env.DB.prepare('SELECT id, created FROM shares WHERE hash = ?').bind(hash).first();
+  if (old && old.created >= Date.now() - KEEP) return json({ id: old.id, again: true });
+  if (old) await env.DB.prepare('DELETE FROM shares WHERE id = ?').bind(old.id).run();   // expired: give it a fresh link
 
   const owner = await isOwner(request, env);
   const ip = await ipHash(request, env), now = Date.now(), limit = limitOf(env);

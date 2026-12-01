@@ -1802,7 +1802,7 @@ function positionInsp() {
   const w = insp.offsetWidth, h = insp.offsetHeight, gap = 22 * Math.max(cam.k, 0.6);
   insp.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + 'px';
   // anchor by the bottom edge when above, so the panel grows upwards while the phase row unfolds
-  if (y0 - gap - h < 60) { insp.style.bottom = 'auto'; insp.style.top = Math.min(innerHeight - h - 80, y1 + gap) + 'px'; }
+  if (y0 - gap - h < 60) { insp.style.bottom = 'auto'; insp.style.top = Math.max(60, Math.min(innerHeight - h - 80, y1 + gap)) + 'px'; }
   else { insp.style.top = 'auto'; insp.style.bottom = (innerHeight - (y0 - gap)) + 'px'; }
 }
 
@@ -1861,12 +1861,19 @@ insp.addEventListener('click', (ev) => {
 let popAnchor = null;
 function openPop(html, anchor) { pop.innerHTML = html; pop.hidden = false; syncAllPills(pop); popAnchor = anchor; positionPop(); const i = pop.querySelector('input'); if (i && !isPhone()) i.focus(); }
 function closePop() { pop.hidden = true; popAnchor = null; }
+// Panels are measured when placed; a width set by their kind (e.g. .pop[data-kind="share"]) or content that grows
+// later (async results, <details> opening) would otherwise push them off screen. Re-place on every size change.
+if (window.ResizeObserver) {
+  new ResizeObserver(() => { if (!pop.hidden) positionPop(); }).observe(pop);
+  new ResizeObserver(() => { if (!insp.hidden && inspOpen) positionInsp(); }).observe(insp);
+}
+window.addEventListener('resize', () => { if (!pop.hidden) positionPop(); if (!insp.hidden && inspOpen) positionInsp(); });
 function positionPop() {
   if (pop.hidden || !popAnchor || isPhone()) return;
   if (pop.dataset.kind && pop.dataset.kind !== 'wrap' && pop.dataset.kind !== 'check' && pop.dataset.kind !== 'share' && !doc.diagrams[+pop.dataset.i]) return closePop();
   const s = toScreen(popAnchor());
   const w = pop.offsetWidth;
-  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, s.x - w / 2)) + 'px';
+  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, s.x - w / 2)) + 'px';   // max-width keeps w ≤ innerWidth − 16
   pop.style.top = Math.max(60, Math.min(innerHeight - pop.offsetHeight - 80, s.y + 26)) + 'px';
 }
 // Re-space diagrams after the relation between them changed size.
@@ -4446,7 +4453,7 @@ function toggleCanvasMenu(force) {
   menu.hidden = false;
   const r = $('#btnNew').getBoundingClientRect();
   menu.style.top = (r.bottom + 8) + 'px';
-  menu.style.right = Math.max(8, innerWidth - r.right - 60) + 'px';
+  menu.style.right = Math.max(8, Math.min(innerWidth - r.right - 60, innerWidth - menu.offsetWidth - 8)) + 'px';
 }
 menu.addEventListener('click', (e) => {
   e.stopPropagation();
@@ -4520,7 +4527,7 @@ function openShare() {
   if (shareSt.sig !== pageSig()) shareSt = { sig: pageSig(), id: null, busy: false, err: '', limit: false };
   const btn = $('#btnShare');
   openPop(shareHTML(), () => { const r = btn.getBoundingClientRect(); return toWorld(r.left + r.width / 2, r.bottom - 18); });
-  pop.dataset.kind = 'share'; pop.dataset.i = 0;
+  pop.dataset.kind = 'share'; pop.dataset.i = 0; positionPop();
   pop._redraw = () => { pop.innerHTML = shareHTML(); positionPop(); const k = pop.querySelector('#shKey'); if (k && !isPhone()) k.focus(); };
 }
 async function makeShare() {
@@ -5473,7 +5480,7 @@ function openCtx(x, y, items) {
     : `<button class="ctx-i${it.danger ? ' danger' : ''}" data-k="${k}"${it.disabled ? ' disabled' : ''}><span>${esc(it.label)}</span>${it.key ? `<kbd>${esc(it.key)}</kbd>` : ''}</button>`).join('');
   document.body.appendChild(el);
   const W = innerWidth, H = innerHeight, w = el.offsetWidth, h = el.offsetHeight;
-  el.style.left = Math.min(x, W - w - 8) + 'px'; el.style.top = (y + h > H - 8 ? Math.max(8, y - h) : y) + 'px';
+  el.style.left = Math.max(8, Math.min(x, W - w - 8)) + 'px'; el.style.top = (y + h > H - 8 ? Math.max(8, y - h) : y) + 'px';
   el.style.transformOrigin = `${x < W - w - 8 ? 'left' : 'right'} ${y + h > H - 8 ? 'bottom' : 'top'}`;
   requestAnimationFrame(() => el.classList.add('show'));
   el.addEventListener('click', (e) => {
