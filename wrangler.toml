@@ -3,6 +3,7 @@ name = "zx-draw"
 main = "worker.js"
 compatibility_date = "2025-11-01"
 routes = [{ pattern = "zx-draw.6pin.work", custom_domain = true }]
+workers_dev = true     # also zx-draw.pianoart.workers.dev
 
 [assets]
 directory = "./dist"
