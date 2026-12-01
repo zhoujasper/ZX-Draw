@@ -1,0 +1,12 @@
+# Cloudflare Pages project (deploy with ./deploy.sh). The API lives in functions/, shares in D1.
+name = "zx-draw"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-11-01"
+
+[vars]
+SHARE_LIMIT = "20"     # new links per network (IP) per 24 h; the owner key lifts it
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zx-draw-shares"
+database_id = "db35cb1a-524a-4c53-9309-f49160c4dce3"

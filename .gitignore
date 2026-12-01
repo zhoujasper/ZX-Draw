@@ -16,3 +16,8 @@ agents.md
 AGENTS.md
 project_memory.md
 CLAUDE.md
+
+# Cloudflare
+dist/
+.wrangler/
+.dev.vars

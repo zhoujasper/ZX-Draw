@@ -4,6 +4,10 @@ const ZX = window.ZX;
 const CW = 64, CH = 52;           // grid cell size (px)
 const KEY = 'zx-draw-doc-v1';        // old single-canvas autosave (read once, for migration)
 const WS_KEY = 'zx-draw-ws-v1';      // workspace: every tab of the open canvas
+// shared links (see the share section): ?s=<id>, ?s=<id>&embed = read-only view that saves nothing
+const SHARE_Q = new URLSearchParams(location.search);
+const SHARE_ID = /^[a-z0-9]{4,16}$/.test(SHARE_Q.get('s') || '') ? SHARE_Q.get('s') : null;
+const EMBED = !!SHARE_ID && SHARE_Q.has('embed');
 const $ = (s, r = document) => r.querySelector(s);
 const vp = $('#viewport'), world = $('#world'), insp = $('#insp'), pop = $('#pop'), marq = $('#marquee');
 const isPhone = () => matchMedia('(max-width: 640px)').matches;
@@ -30,6 +34,7 @@ const I = {
   tidy: ico('<rect x="3" y="7" width="6" height="10" rx="1.5"/><rect x="15" y="7" width="6" height="10" rx="1.5"/><path d="M11 12h2"/>'),
   eye: ico('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="eye-cut" d="M4.5 4.5l15 15"/><path class="eye-slash" d="M4.5 4.5l15 15"/>'),
   help: ico('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 014.9.6c0 1.8-2.5 2.1-2.5 3.7"/><path d="M12 17h.01"/>'),
+  share: ico('<path d="M12 15V4M8 8l4-4 4 4"/><path d="M6 11H5a1 1 0 00-1 1v7a1 1 0 001 1h14a1 1 0 001-1v-7a1 1 0 00-1-1h-1"/>'),
   folder: ico('<path d="M3 7.5A1.5 1.5 0 014.5 6h4l2 2h9A1.5 1.5 0 0121 9.5v8a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 17.5z"/>'),
   file: ico('<path d="M14 3H6.5A1.5 1.5 0 005 4.5v15A1.5 1.5 0 006.5 21h11a1.5 1.5 0 001.5-1.5V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/>'),
   down: ico('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', 16),
@@ -231,6 +236,7 @@ function gridFollowsDoc(isUndo) {
   else if (!half && !gridOn && gridUndone && !isUndo) { setGrid(true); gridUndone = false; }
 }
 function save() {
+  if (EMBED) return;   // an embedded view never touches the visitor's own canvas
   const t = curTab();
   if (t) { t.doc = doc; t.cam = { x: cam.x, y: cam.y, k: cam.k }; }
   const raw = JSON.stringify(ws);
@@ -1857,7 +1863,7 @@ function openPop(html, anchor) { pop.innerHTML = html; pop.hidden = false; syncA
 function closePop() { pop.hidden = true; popAnchor = null; }
 function positionPop() {
   if (pop.hidden || !popAnchor || isPhone()) return;
-  if (pop.dataset.kind && pop.dataset.kind !== 'wrap' && pop.dataset.kind !== 'check' && !doc.diagrams[+pop.dataset.i]) return closePop();
+  if (pop.dataset.kind && pop.dataset.kind !== 'wrap' && pop.dataset.kind !== 'check' && pop.dataset.kind !== 'share' && !doc.diagrams[+pop.dataset.i]) return closePop();
   const s = toScreen(popAnchor());
   const w = pop.offsetWidth;
   pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, s.x - w / 2)) + 'px';
@@ -4482,6 +4488,95 @@ document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.cont
 let toastT = 0;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800); }
 
+// ---------- share: a page as a short link (Cloudflare Pages Function + D1, see functions/api) ----------
+// ?s=<id> opens the shared page as a new page; ?s=<id>&embed shows it read-only for an <iframe>, saving nothing.
+const OWNER_KEY = 'zx-draw-owner-v1';
+const ownerTok = () => { try { return localStorage.getItem(OWNER_KEY) || ''; } catch (_) { return ''; } };
+let shareSt = { sig: '', id: null, busy: false, err: '', limit: false };
+const shareUrl = (id, embed) => `${location.origin}${location.pathname}?s=${id}${embed ? '&embed' : ''}`;
+const embedCode = (id) => `<iframe src="${shareUrl(id, true)}" width="600" height="400" style="border: 1px solid #ddd; border-radius: 8px" loading="lazy"></iframe>`;
+const pageSig = () => JSON.stringify([curTab().name, doc]);
+async function postJSON(url, body, headers = {}) {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  let j = {}; try { j = await r.json(); } catch (_) {}
+  return { ok: r.ok, status: r.status, j };
+}
+function shareHTML() {
+  const s = shareSt;
+  if (s.id) return `<div class="wraphead">Share this page</div>
+    <div class="shrow"><input class="shlink" id="shLink" readonly value="${esc(shareUrl(s.id))}"><button class="btn primary sm" data-sh="copy">Copy</button></div>
+    <details class="shemb"><summary>Embed</summary><div class="shrow"><textarea id="shEmb" readonly rows="3">${esc(embedCode(s.id))}</textarea></div>
+      <div class="shrow end"><a class="linkbtn" href="${esc(shareUrl(s.id, true))}" target="_blank" rel="noopener">Preview</a><button class="btn sm" data-sh="cembed">Copy code</button></div></details>`;
+  if (s.limit) return `<div class="wraphead">Share this page</div>
+    <div class="phint">Today's shares from this network are used up.</div>
+    <div class="shrow"><label class="field"><input id="shKey" type="password" placeholder="Owner key" autocomplete="off" spellcheck="false"></label><button class="btn primary sm" data-sh="unlock"${s.busy ? ' disabled' : ''}>Unlock</button></div>
+    ${s.err ? `<div class="sherr">${esc(s.err)}</div>` : ''}`;
+  return `<div class="wraphead">Share this page</div>
+    <button class="btn primary shgo" data-sh="make"${s.busy ? ' disabled' : ''}>${s.busy ? 'Creating link…' : 'Create link'}</button>
+    ${s.err ? `<div class="sherr">${esc(s.err)}</div>` : ''}`;
+}
+function openShare() {
+  if (!doc.diagrams.some((d) => d.nodes.length)) return toast('Draw something to share first');
+  if (shareSt.sig !== pageSig()) shareSt = { sig: pageSig(), id: null, busy: false, err: '', limit: false };
+  const btn = $('#btnShare');
+  openPop(shareHTML(), () => { const r = btn.getBoundingClientRect(); return toWorld(r.left + r.width / 2, r.bottom - 18); });
+  pop.dataset.kind = 'share'; pop.dataset.i = 0;
+  pop._redraw = () => { pop.innerHTML = shareHTML(); positionPop(); const k = pop.querySelector('#shKey'); if (k && !isPhone()) k.focus(); };
+}
+async function makeShare() {
+  const s = shareSt; if (s.busy) return;
+  s.busy = true; s.err = ''; pop._redraw();
+  try {
+    const tok = ownerTok();
+    const r = await postJSON('/api/share', { name: curTab().name, doc }, tok ? { 'x-owner-token': tok } : {});
+    if (r.ok && r.j.id) { s.id = r.j.id; s.limit = false; }
+    else if (r.status === 429) s.limit = true;
+    else s.err = r.status === 413 ? 'This page is too large to share' : 'Could not create a link — try again';
+  } catch (_) { s.err = 'Sharing works on the online version only'; }
+  s.busy = false;
+  if (pop.dataset.kind === 'share' && !pop.hidden) { pop._redraw(); if (s.id) copyShare('shLink'); }
+}
+async function unlockShare() {
+  const k = pop.querySelector('#shKey'), key = k ? k.value : '', s = shareSt;
+  if (!key || s.busy) return;
+  s.busy = true; s.err = ''; pop._redraw();
+  try {
+    const r = await postJSON('/api/unlock', { key });
+    if (r.ok && r.j.token) { try { localStorage.setItem(OWNER_KEY, r.j.token); } catch (_) {} s.busy = false; s.limit = false; toast('Unlocked — no limit on this browser'); return makeShare(); }
+    s.err = r.status === 429 ? 'Too many tries today' : 'Wrong key';
+  } catch (_) { s.err = 'Could not reach the server'; }
+  s.busy = false; pop._redraw();
+}
+async function copyShare(id) {
+  const el = pop.querySelector('#' + id); if (!el) return;
+  try { await navigator.clipboard.writeText(el.value); toast(id === 'shEmb' ? 'Embed code copied' : 'Link copied'); }
+  catch (_) { el.select(); document.execCommand('copy'); toast('Copied'); }
+}
+pop.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-sh]'); if (!b) return;
+  const a = b.dataset.sh;
+  if (a === 'make') makeShare(); else if (a === 'unlock') unlockShare();
+  else if (a === 'copy') copyShare('shLink'); else if (a === 'cembed') copyShare('shEmb');
+});
+pop.addEventListener('keydown', (ev) => { if (ev.target.id === 'shKey' && ev.key === 'Enter') { ev.stopPropagation(); ev.preventDefault(); unlockShare(); } }, true);
+pop.addEventListener('focusin', (ev) => { if (ev.target.classList.contains('shlink') || ev.target.id === 'shEmb') ev.target.select(); });
+async function openShared() {
+  if (!SHARE_ID) return;
+  let j = null;
+  try { const r = await fetch('/api/s/' + SHARE_ID); if (r.ok) j = await r.json(); } catch (_) {}
+  if (!EMBED) history.replaceState(null, '', location.pathname);   // a reload must not add the page again
+  if (!j || !j.doc) return toast('That shared link was not found');
+  if (EMBED) {
+    ws = { tabs: [Object.assign(makeTab(j.name, j.doc), { locked: true })], active: 0 };
+    tabHist.clear(); loadTab(false); fit(true);
+    const a = document.createElement('a'); a.className = 'emb-open'; a.href = shareUrl(SHARE_ID); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open in ZX Draw ↗';
+    document.body.appendChild(a);
+    return;
+  }
+  appendTabs({ tabs: [{ name: j.name, doc: j.doc }] }, `Opened shared page “${j.name}”`);
+  fit();
+}
+
 function initChrome() {
   $('#btnTidy').innerHTML = I.tidy; $('#btnPreview').innerHTML = I.eye; $('#btnHelp').innerHTML = I.help; $('#btnNew').innerHTML = I.folder;
   $('#btnImport .bi').innerHTML = I.up; $('#btnExport .bi').innerHTML = I.down;
@@ -4502,6 +4597,8 @@ function initChrome() {
   $('#btnHelp').onclick = () => openHelp();
   $('#btnNew').onclick = (e) => { e.stopPropagation(); toggleCanvasMenu(); };
   $('#btnImport').onclick = () => openImport();
+  $('#btnShare').innerHTML = I.share;
+  $('#btnShare').onclick = (e) => { e.stopPropagation(); if (!pop.hidden && pop.dataset.kind === 'share') closePop(); else openShare(); };
   $('#btnExport').onclick = () => openExport();
   $('#dUndo').onclick = undo; $('#dRedo').onclick = redo; $('#dDel').onclick = deleteSel;
   document.querySelectorAll('.tool[data-tool]').forEach((b) => { b.onclick = () => { const was = tool; setTool(b.dataset.tool); b.blur(); if (b.dataset.tool === 'select' && was === 'select') togglePickPop(b); if (b.dataset.tool === 'edge' && was === 'edge') toggleWirePop(b); }; });
@@ -5474,7 +5571,8 @@ placeDock();
 setTool('select');
 setMinimap(mmCollapsed);
 let loaded = false, rescued = false;
-{
+if (EMBED) { document.body.classList.add('embed'); preview = true; vp.classList.add('preview'); }
+else {
   let raw = null;
   try { raw = localStorage.getItem(WS_KEY); } catch (_) {}
   try {
@@ -5499,5 +5597,6 @@ render();
 drawTabs();
 if (curTab().cam) { cam = { ...curTab().cam }; applyCam(); } else fit(true);
 if (!window.katex) toast('KaTeX could not load — labels shown as plain text');
-if (!tourSeen()) setTimeout(startTour, 500);
+if (!tourSeen() && !SHARE_ID) setTimeout(startTour, 500);
+openShared();
 })();

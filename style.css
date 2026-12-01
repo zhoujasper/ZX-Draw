@@ -1217,3 +1217,23 @@ select.sel { height: 30px; border-radius: 8px; border: 1px solid var(--line); ba
 @keyframes pvIn { from { opacity: 0; } }
 @keyframes pvFlow { to { stroke-dashoffset: -9; } }
 .edge.pv-src { opacity: .28; animation-name: pvIn; animation-duration: .09s; animation-timing-function: ease-out; }
+
+/* ---------- share card, embedded view ---------- */
+.pop[data-kind="share"] { width: 330px; }
+.shrow { display: flex; gap: 6px; align-items: center; }
+.shrow.end { justify-content: flex-end; gap: 12px; margin-top: 6px; }
+.shrow .field { height: 32px; }
+.shlink, .shemb textarea { flex: 1; min-width: 0; border: 0; border-radius: 8px; background: var(--soft); color: var(--ink); font: 12.5px var(--mono); padding: 0 10px; height: 32px; outline: none; }
+.shemb textarea { height: auto; padding: 8px 10px; resize: none; line-height: 1.4; }
+.shlink:focus, .shemb textarea:focus { box-shadow: 0 0 0 2px rgba(91,91,214,.35); }
+.shgo { height: 36px; width: 100%; justify-content: center; }
+.shgo[disabled] { opacity: .7; cursor: progress; }
+.shemb summary { font-size: 12px; color: var(--muted); cursor: pointer; padding: 2px; list-style: none; user-select: none; }
+.shemb summary::before { content: '›'; display: inline-block; width: 12px; transition: transform .18s; }
+.shemb[open] summary::before { transform: rotate(90deg); }
+.shemb[open] .shrow:first-of-type { margin-top: 6px; animation: popin .14s ease-out; }
+.sherr { font-size: 12px; color: #c0392b; padding: 0 2px; }
+@media (max-width: 640px) { .pop[data-kind="share"] { width: auto; } }
+body.embed .top, body.embed #dock, body.embed #minimap, body.embed #suggest, body.embed #hint, body.embed #zoombar { display: none !important; }
+.emb-open { position: fixed; right: 10px; bottom: 8px; z-index: 30; font-size: 12px; color: var(--muted); text-decoration: none; background: rgba(255,255,255,.85); padding: 3px 8px; border-radius: 6px; }
+.emb-open:hover { color: var(--ink); }
