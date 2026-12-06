@@ -2093,7 +2093,7 @@ vp.addEventListener('pointerdown', (e) => {
     activeDi = doc.diagrams.indexOf(d);
     if (tool === 'edge') {
       const sp = n.t === 'M' ? pickPort(d, n, p) : n.t === 'B' ? boxPin(d, n, p) : null;
-      drag = { type: 'edge', d, from: n, p0: sp || pos(d, n), startPort: sp, tp: null, tgt: {}, chain: [n], lp: p, mod: e.metaKey || e.ctrlKey, shift: e.shiftKey, viaS: holdS || holdP === 'select' };
+      drag = { type: 'edge', d, from: n, p0: sp || pos(d, n), startPort: sp, tp: null, tgt: {}, chain: [n], lp: p, mod: e.metaKey || e.ctrlKey, shift: e.shiftKey, viaS: holdS || (holdP !== 'edge' && holdP) || null };
       return;
     }
     if (tool === 'select' && (e.ctrlKey || e.metaKey || e.altKey)) {
@@ -2132,7 +2132,7 @@ vp.addEventListener('pointerdown', (e) => {
   if (tool === 'edge') {
     const had = doc.diagrams.length;
     const d = pickDiagram(p), c = cellOf(d, p);
-    drag = { type: 'edge', d, from: at(d, c.r, c.c) || null, fromCell: c, p0: { x: d.ox + c.c * CW, y: d.oy + c.r * CH }, tp: null, tgt: {}, newDiagram: !had, chain: [], lp: p, mod: e.metaKey || e.ctrlKey, shift: e.shiftKey, viaS: holdS || holdP === 'select' };
+    drag = { type: 'edge', d, from: at(d, c.r, c.c) || null, fromCell: c, p0: { x: d.ox + c.c * CW, y: d.oy + c.r * CH }, tp: null, tgt: {}, newDiagram: !had, chain: [], lp: p, mod: e.metaKey || e.ctrlKey, shift: e.shiftKey, viaS: holdS || (holdP !== 'edge' && holdP) || null };
     return;
   }
   drag = { type: 'marq', p0: p, sx: e.clientX, sy: e.clientY, base: e.shiftKey ? new Set(sel) : new Set(), moved: false };
@@ -2356,7 +2356,7 @@ function endPointer(e) {
     sel = new Set(D.d.edges.includes(D.e) ? [D.e.id] : []);
     return commit();
   }
-  if (D.type === 'edge') { finishEdge(D); if (!holdS && !holdP && tool === 'edge' && D.viaS) setTool('select'); return; }
+  if (D.type === 'edge') { finishEdge(D); if (!holdS && !holdP && tool === 'edge' && D.viaS) setTool(D.viaS); return; }
   if (D.type === 'marq' && D.right && !D.moved) {
     if (D.ctx && findNode(D.ctx) || D.ctx && findEdge(D.ctx)) { if (!sel.has(D.ctx)) sel = new Set([D.ctx]); return openInsp(false); }
     return render();
@@ -2556,20 +2556,23 @@ function parKey() {
 }
 // Holding S in the Select tool with nodes selected: the wire tool until S is let go, and one source is enough.
 const fanMin = () => (holdS || holdP ? 1 : 2);
-// Holding P in the Select tool with nodes selected: parallel wiring until P is let go.
+// Hold P / S works from any tool but Hand (Select, Z, X, Box …) with a non-text node selected.
+const canHold = () => tool !== 'hand' && !isLocked() && [...sel].some((id) => { const f = id[0] === 'n' && findNode(id); return f && f.n.t !== 'T'; });
+// Holding P with nodes selected: parallel wiring until P is let go.
 function releaseP() {
   if (!holdP) return;
   const from = holdP;
   holdP = false; fanPar = false; fanTp = null;
   if (drag && drag.type === 'edge') return;
-  if (tool === 'edge' && from === 'select') setTool('select');   // started in the wire tool: stay there
+  if (tool === 'edge' && from !== 'edge') setTool(from);   // back to the tool it started in (wire tool: stay)
   render();
 }
 function releaseS() {
   if (!holdS) return;
+  const from = holdS;
   holdS = false; fanTp = null;
   if (drag && drag.type === 'edge') return;   // finish the wire first (endPointer calls this again)
-  if (tool === 'edge') setTool('select');
+  if (tool === 'edge' && from !== 'edge') setTool(from);
   render();
 }
 // An empty wire point (plain N) with one wire on each side is not an input/output: join its two wires into one.
@@ -2707,16 +2710,16 @@ window.addEventListener('keydown', (e) => {
   if (e.altKey && e.code === 'KeyN') { e.preventDefault(); return addTab(); }
   if (e.shiftKey && k.length === 1 && runKey('shift+' + k)) { e.preventDefault(); return; }
   if (e.shiftKey && k === 'p') { e.preventDefault(); return startShow(); }
-  if (k === 'p' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && (holdP || ((tool === 'select' || tool === 'edge') && !isLocked() && [...sel].some((id) => { const f = id[0] === 'n' && findNode(id); return f && f.n.t !== 'T'; })))) {
+  if (k === 'p' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && (holdP || canHold())) {
     // P held with nodes selected: parallel wires (same direction and length) to wherever you click, until P is let go
     e.preventDefault();
-    if (!holdP) { holdP = tool === 'edge' ? 'edge' : 'select'; wirePend = null; setTool('edge'); fanPar = true; toast('Parallel wires — click where the nearest one should go'); render(); }
+    if (!holdP) { holdP = tool; wirePend = null; setTool('edge'); fanPar = true; toast('Parallel wires — click where the nearest one should go'); render(); }
     return;
   }
-  if (k === 's' && !e.shiftKey && !e.altKey && (holdS || (tool === 'select' && !isLocked() && [...sel].some((id) => { const f = id[0] === 'n' && findNode(id); return f && f.n.t !== 'T'; })))) {
+  if (k === 's' && !e.shiftKey && !e.altKey && (holdS || (tool !== 'edge' && canHold()))) {
     // S held with nodes selected: wire them to whatever you click, until S is let go
     e.preventDefault();
-    if (!holdS) { holdS = true; wirePend = null; setTool('edge'); render(); }
+    if (!holdS) { holdS = tool; wirePend = null; setTool('edge'); render(); }
     return;
   }
   if (e.shiftKey && k === keys.curve) { e.preventDefault(); return toggleCurve(true); }
