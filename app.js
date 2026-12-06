@@ -238,7 +238,7 @@ function gridFollowsDoc(isUndo) {
 function save() {
   if (EMBED) return;   // an embedded view never touches the visitor's own canvas
   const t = curTab();
-  if (t) { t.doc = doc; t.cam = { x: cam.x, y: cam.y, k: cam.k }; }
+  if (t) { t.doc = mergePend ? JSON.parse(mergePend.before) : doc; t.cam = { x: cam.x, y: cam.y, k: cam.k }; }
   const raw = JSON.stringify(ws);
   if (!storeRaw(WS_KEY, raw)) return;
   autoBackup(raw);
@@ -731,7 +731,7 @@ function render() {
       if (!drag.tgt.node) S.push(`<circle class="ghost-dot" cx="${drag.tp.x}" cy="${drag.tp.y}" r="6"/>`);
     }
     const io = ioMap(d);
-    d.nodes.forEach((n) => { const p = dpos(d, n); lastDisp.set(n.id, { x: p.x, y: p.y }); const h = nodeHTML(n, p, sel.has(n.id), io.get(n.id), dv); N.push((wirePend && wirePend.n === n) || (tool === 'edge' && sel.size > 1 && sel.has(n.id)) ? h.replace('class="node', 'class="node wfrom') : h); });
+    d.nodes.forEach((n) => { const p = dpos(d, n); lastDisp.set(n.id, { x: p.x, y: p.y }); const h = nodeHTML(n, p, sel.has(n.id), io.get(n.id), dv); const mg = (drag && drag.type === 'move' && drag.merge) || mergePend; N.push((wirePend && wirePend.n === n) || (tool === 'edge' && sel.size > 1 && sel.has(n.id)) ? h.replace('class="node', 'class="node wfrom') : mg && mg.b === n.id ? h.replace('class="node', 'class="node mtgt') : mg && mg.a === n.id ? h.replace('class="node', 'class="node msrc') : h); });
   });
   const starts = lineStarts();
   for (let i = 0; i + 1 < rects.length; i++) {
@@ -2248,8 +2248,12 @@ vp.addEventListener('pointermove', (e) => {
     const dc = snapTo((p.x - drag.p0.x) / CW), dr = snapTo((p.y - drag.p0.y) / CH);
     if (dc === drag.dc && dr === drag.dr) return;
     const moving = new Set(drag.ids);
-    const occ = new Set(drag.d.nodes.filter((n) => !moving.has(n.id)).map((n) => n.r + ',' + n.c));
-    if (!drag.ids.every((id) => { const s = drag.start.get(id); return !occ.has((s.r + dr) + ',' + (s.c + dc)); })) return;
+    const occ = new Map(drag.d.nodes.filter((n) => !moving.has(n.id)).map((n) => [n.r + ',' + n.c, n]));
+    const hits = drag.ids.map((id) => { const s = drag.start.get(id), o = occ.get((s.r + dr) + ',' + (s.c + dc)); return o ? [id, o] : null; }).filter(Boolean);
+    // one node may land on one other node: that asks to merge them on release
+    const mt = hits.length === 1 && mergeable(drag.d.nodes.find((x) => x.id === hits[0][0])) && mergeable(hits[0][1]) ? hits[0] : null;
+    if (hits.length && !mt) return;
+    drag.merge = mt ? { a: mt[0], b: mt[1].id } : null;
     if (!drag.snap) { snapshot(); drag.snap = true; clearTimeout(lpTimer); }
     const D = drag;
     animate(() => D.ids.forEach((id) => { const n = D.d.nodes.find((x) => x.id === id), s = D.start.get(id); n.r = s.r + dr; n.c = s.c + dc; }), 130);
@@ -2375,6 +2379,7 @@ function endPointer(e) {
       return commit();
     }
   }
+  if (D.type === 'move' && D.snap && D.merge) return askMerge(D.d, D.merge.a, D.merge.b);
   if (D.type === 'move' && D.dropId) {
     const d = D.d, n = d.nodes.find((x) => x.id === D.ids[0]), ed = d.edges.find((x) => x.id === D.dropId);
     if (n && ed) {
@@ -2727,6 +2732,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => { if (e.key === ' ') { spaceDown = false; if (!drag) vp.classList.remove('panning'); } if (e.key.toLowerCase() === 's') releaseS(); if (e.key.toLowerCase() === 'p') releaseP(); });
 window.addEventListener('pagehide', save);
+window.addEventListener('beforeunload', () => { if (mergePend) { const m = mergePend; mergePend = null; doc = JSON.parse(m.before); save(); } });
 window.addEventListener('blur', () => { spaceDown = false; vp.classList.remove('panning'); releaseS(); releaseP(); });
 window.addEventListener('resize', () => { applyCam(); syncPill($('#dock')); });
 
@@ -5474,7 +5480,62 @@ syncPickDot();
 
 // ---------- page tab menu (right-click / long-press) ----------
 let ctxEl = null;
-function closeCtx() { if (!ctxEl) return; const el = ctxEl; ctxEl = null; el.classList.remove('show'); setTimeout(() => el.remove(), 160); }
+function closeCtx() { if (!ctxEl) return; const el = ctxEl; ctxEl = null; el.classList.remove('show'); setTimeout(() => el.remove(), 160); if (el.onClose) el.onClose(); }
+// ---------- merge two nodes dropped on one another ----------
+// Dragging one node onto another asks first; only Merge keeps them together. Cancel, Esc, a click elsewhere
+// or leaving the page puts the dragged node back (the drag is undone, nothing stays on top of anything).
+let mergePend = null;
+const mergeable = (n) => n && !['B', 'M', 'T'].includes(n.t);
+function askMerge(d, aId, bId) {
+  const b = d.nodes.find((x) => x.id === bId);
+  mergePend = { a: aId, b: bId, before: hist[hist.length - 1] };
+  render();
+  closeCtx();
+  const el = document.createElement('div');
+  el.className = 'ctx mrg';
+  el.innerHTML = `<span>Merge?</span><button class="mrg-x" data-c="0" title="Cancel (Esc)">✕</button><button class="mrg-ok" data-c="1" title="Merge (Enter)">✓</button>`;
+  document.body.appendChild(el);
+  const c = toScreen(pos(d, b)), w = el.offsetWidth, h = el.offsetHeight, r = 16 * cam.k;
+  const up = c.y - r - h - 10 > 8;
+  el.style.left = Math.max(8, Math.min(c.x - w / 2, innerWidth - w - 8)) + 'px';
+  el.style.top = (up ? c.y - r - h - 10 : c.y + r + 10) + 'px';
+  el.style.transformOrigin = `center ${up ? 'bottom' : 'top'}`;
+  requestAnimationFrame(() => el.classList.add('show'));
+  let ok = false;
+  el.onClose = () => { const m = mergePend; mergePend = null; if (!m) return; if (ok) doMerge(d, m); else undoMerge(m); };
+  el.addEventListener('click', (e) => { const t = e.target.closest('[data-c]'); if (!t) return; ok = t.dataset.c === '1'; closeCtx(); });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ok = true; closeCtx(); } });
+  ctxEl = el;
+  el.querySelector('.mrg-ok').focus({ preventScroll: true });
+}
+// Cancel: the drag never happened (its history entry goes too); the node glides back
+function undoMerge(m) {
+  animate(() => { if (hist[hist.length - 1] === m.before) hist.pop(); doc = JSON.parse(m.before); pruneSel(); }, 240);
+}
+// Merge: b stays, a's wires move to b (wires between them go), same-colour spiders add their phases
+function doMerge(d0, m) {
+  const d = doc.diagrams.find((x) => x.nodes.some((n) => n.id === m.a) && x.nodes.some((n) => n.id === m.b));
+  if (!d) return render();
+  const a = d.nodes.find((x) => x.id === m.a), b = d.nodes.find((x) => x.id === m.b);
+  d.edges = d.edges.filter((e) => !((e.a === a.id && e.b === b.id) || (e.a === b.id && e.b === a.id)));
+  d.edges.forEach((e) => { if (e.a === a.id) { e.a = b.id; delete e.pa; } if (e.b === a.id) { e.b = b.id; delete e.pb; } });
+  if (a.label && b.label && a.t === b.t && (b.t === 'Z' || b.t === 'X')) {
+    let lab = `${b.label}+${a.label}`;
+    try { lab = ZXS.phaseTex(ZXS.pNorm(ZXS.pAdd(ZXS.parsePhase(b.label), ZXS.parsePhase(a.label)))); } catch (_) {}
+    b.label = lab === '0' ? '' : lab;
+  } else if (a.label && !b.label) b.label = a.label;
+  if (['N', 'P'].includes(b.t) && ['Z', 'X', 'H'].includes(a.t)) { b.t = a.t; if (!b.label) b.label = a.label || ''; }
+  d.nodes = d.nodes.filter((x) => x !== a);
+  sel = new Set([b.id]);
+  mergeMidPoints(d);
+  commit();
+  pulseNode(b.id);
+  showSuggest();
+}
+function pulseNode(id) {
+  const el = document.querySelector(`[data-node="${id}"]`);
+  if (el) { el.classList.remove('merged'); void el.offsetWidth; el.classList.add('merged'); }
+}
 function openCtx(x, y, items) {
   closeCtx();
   const el = document.createElement('div');

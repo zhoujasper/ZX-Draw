@@ -1573,7 +1573,7 @@
     bools.forEach((k) => reals.delete(k));
     return { reals: [...reals], bools: [...bools] };
   }
-  const ZXS = { parseScalar, sepScalars, scalarForm, matrixView, relationCheck, symbolsOf, io, parsePhase, phaseTex, evaluate, compare, compareAt, symInfo, relate, exactForm, numForm, simplify, checkChain, analyse };
+  const ZXS = { pAdd, pNorm, parseScalar, sepScalars, scalarForm, matrixView, relationCheck, symbolsOf, io, parsePhase, phaseTex, evaluate, compare, compareAt, symInfo, relate, exactForm, numForm, simplify, checkChain, analyse };
   if (typeof module !== 'undefined' && module.exports) module.exports.ZXS = ZXS;
   if (typeof window !== 'undefined') window.ZXS = ZXS;
   else if (typeof self !== 'undefined') self.ZXS = ZXS;   // Web Worker

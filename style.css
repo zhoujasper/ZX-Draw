@@ -1237,3 +1237,19 @@ select.sel { height: 30px; border-radius: 8px; border: 1px solid var(--line); ba
 body.embed .top, body.embed #dock, body.embed #minimap, body.embed #suggest, body.embed #hint, body.embed #zoombar { display: none !important; }
 .emb-open { position: fixed; right: 10px; bottom: 8px; z-index: 30; font-size: 12px; color: var(--muted); text-decoration: none; background: rgba(255,255,255,.85); padding: 3px 8px; border-radius: 6px; }
 .emb-open:hover { color: var(--ink); }
+
+/* merge two nodes dropped on one another */
+.node.mtgt { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--accent), 0 0 14px 4px rgba(91,91,214,.28); transition: box-shadow .18s; }
+.node.msrc { opacity: .55; z-index: 3; }
+.node.merged { animation: mergePop .36s cubic-bezier(.3,1.6,.5,1); }
+@keyframes mergePop { 0% { scale: .7; } 100% { scale: 1; } }
+.ctx.mrg { min-width: 0; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.ctx.mrg span { margin-right: 4px; }
+.mrg-x, .mrg-ok { width: 26px; height: 26px; border: 0; border-radius: 50%; display: grid; place-items: center; font: inherit; font-size: 12px; cursor: pointer; transition: background .12s, transform .12s; }
+.mrg-x { background: var(--soft); color: var(--muted); }
+.mrg-x:hover { background: #ececea; color: var(--ink); }
+.mrg-ok { background: var(--accent); color: #fff; }
+.mrg-ok:hover { filter: brightness(1.08); }
+.mrg-x:active, .mrg-ok:active { transform: scale(.9); }
+.mrg-ok:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) { .mrg-x, .mrg-ok { width: 32px; height: 32px; } }
