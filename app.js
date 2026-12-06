@@ -1279,6 +1279,16 @@ const dWidth = (d) => { const b = ZX.bounds(d); return d.nodes.length ? b.c1 - b
 
 // W with exactly two nodes selected: they trade places, the wires stay put,
 // so each node takes over the other's connections.
+// ⌘/Ctrl+W (or Shift+W): the two nodes only trade places; each keeps its own wires
+function swapPlaces(idA, idB) {
+  const fa = findNode(idA), fb = findNode(idB);
+  if (!fa || !fb) return;
+  if (fa.d !== fb.d) return toast('Both nodes need to be in the same diagram');
+  const A = fa.n, B = fb.n;
+  snapshot();
+  animate(() => { [A.r, B.r] = [B.r, A.r]; [A.c, B.c] = [B.c, A.c]; }, 340);
+  toast('Swapped places — each node keeps its wires');
+}
 function swapNodes(idA, idB) {
   const fa = findNode(idA), fb = findNode(idB);
   if (!fa || !fb) return;
@@ -2699,6 +2709,7 @@ window.addEventListener('keydown', (e) => {
     if (k === 's') { e.preventDefault(); return toast('Saved automatically in this browser'); }
     if (k === 'e') { e.preventDefault(); return openExport(); }
     if (k === 'i' || k === 'o') { e.preventDefault(); return openImport(); }
+    if (k === 'w') { const ns = [...sel].filter((id) => id[0] === 'n'); if (ns.length === 2) { e.preventDefault(); if (!lockedStop()) swapPlaces(ns[0], ns[1]); } return; }
     return;
   }
   if (e.key === ' ') { spaceDown = true; vp.classList.add('panning'); e.preventDefault(); return; }
@@ -2708,7 +2719,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'w') {
     if (isLocked()) return lockedNote();
     const ns = [...sel].filter((id) => id[0] === 'n');
-    if (ns.length === 2 && !e.shiftKey) return swapNodes(ns[0], ns[1]);
+    if (ns.length === 2) return e.shiftKey ? swapPlaces(ns[0], ns[1]) : swapNodes(ns[0], ns[1]);
     return setTool('edge');
   }
   if (e.altKey && /^Digit[1-9]$/.test(e.code)) { e.preventDefault(); return switchTab(Math.min(+e.code.slice(5), ws.tabs.length) - 1); }
@@ -3475,7 +3486,7 @@ const GUIDE_KEYS = () => [   // read when the guide opens (key bindings load lat
   ['fan', ['S', 'click'], 'Connect many at once', `In Select, box-select the nodes, then hold S and click a node or an empty cell: every selected node is wired to it (keep holding S for more targets). In the wire tool, hold the right button and drag to box-select; ${IS_MAC ? '⌘' : 'Ctrl'}-click adds or removes a source, Shift-click a target keeps the sources.`],
   ['wire', [keys.edge], 'Draw wires', 'Drag from one node to another (or to an empty cell). A stroke through several nodes connects them in order. Or click one node, then the other.'],
   ['curve', [keys.curve], 'Curve style', 'With a wire selected, each press cycles straight → bend left → bend right → s → cap → cup → C. Shift+S goes back. Drag the dot on a bend to change how far it bends.'],
-  ['swap', ['W'], 'Swap two nodes', 'Select exactly two nodes and press W: they trade places and each takes over the other’s wires. With anything else selected, W picks the wire tool.'],
+  ['swap', ['W'], 'Swap two nodes', 'Select exactly two nodes and press W: they trade places and each takes over the other’s wires. ⌘/Ctrl+W (or Shift+W, if the browser keeps ⌘W) moves only the places: each keeps its own wires. With anything else selected, W picks the wire tool.'],
   ['colour', [keys.swap], 'Swap colour', 'Turns the selected Z spiders into X spiders and back.'],
   ['pick', [keys.select, 'click'], 'Choose what box-select picks', 'Click V again (or right-click it): switch off kinds such as wires or text cells, or hover a row and press Only. A dot on V means a filter is on; All brings everything back.'],
   ['look', ['click'], 'Colour a wire', 'Select one or more wires: the panel has 10 colours. Only for telling wires apart — it changes nothing in the maths; Export can keep them (Include → Wire colours). Blue dashed is reserved for Hadamard edges: select wires and press H.'],
@@ -3598,6 +3609,7 @@ const FIXED = [
   ['Tools', 'Wire a chain: every node the stroke passes through is connected in order', 'Wire tool + drag across nodes'],
   ['Tools', 'Connect two points without dragging', 'Wire tool + click one, then the other'],
   ['Edit', 'Swap two nodes: they trade places and each takes the other’s wires', 'Select exactly 2 nodes + W'],
+  ['Edit', 'Swap only the places of two nodes (each keeps its wires)', 'Select exactly 2 nodes + ⌘/Ctrl+W or Shift+W'],
   ['Edit', 'Select a node or wire (then ⌫ / Delete removes it)', 'Click'],
   ['Edit', 'Open the edit panel', 'Click the selected item again · Right-click'],
   ['Edit', 'Move a node onto another wire (its old wire is rejoined)', 'Drag it onto the wire'],

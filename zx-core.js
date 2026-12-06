@@ -402,7 +402,7 @@
       if (!A || !B || A.t === 'M' || B.t === 'M' || A.t === 'B' || B.t === 'B') return;
       const x0 = A.c * AV_W, y0 = A.r * AV_H, x1 = B.c * AV_W, y1 = B.r * AV_H, dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
       if (!L) return;
-      const others = d.nodes.filter((n) => n !== A && n !== B && n.t !== 'B').map((n) => ({ x: n.c * AV_W, y: n.r * AV_H, rad: avRad(n) }));
+      const others = d.nodes.filter((n) => n !== A && n !== B && n.t !== 'B' && !((n.r === A.r && n.c === A.c) || (n.r === B.r && n.c === B.c))).map((n) => ({ x: n.c * AV_W, y: n.r * AV_H, rad: avRad(n) }));
       const segDist = (n) => { const t = Math.max(0, Math.min(1, ((n.x - x0) * dx + (n.y - y0) * dy) / (L * L))); return Math.hypot(x0 + t * dx - n.x, y0 + t * dy - n.y); };
       if (!others.some((n) => segDist(n) < n.rad + AV_GAP)) return;
       // TikZ bend (as in the editor, y down): control points at 0.3915·L, turned by ∓θ from the chord
