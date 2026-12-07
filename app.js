@@ -4114,7 +4114,9 @@ try { liveCheck = localStorage.getItem('zx-draw-live-check') === '1'; } catch (_
 const checkCache = new Map();
 let checkTimer = 0;
 const claimOf = (s) => (/\\propto|∝/.test(s) ? 'prop' : /\\approx|≈|Rightarrow|⇒/.test(s) ? 'other' : s.trim() ? 'eq' : 'none');
-const shape = (d) => [d.nodes.map((n) => [n.id, n.r, n.c, n.t, n.label, n.cmd, n.v]), d.edges.map((e) => [e.a, e.b, e.o])];
+// everything that can change a diagram's meaning (matrix entries, port order, box sides and pins included):
+// a stale key would keep showing an old ✓ after, say, a matrix arrow's entries change
+const shape = (d) => [d.nodes.map((n) => [n.id, n.r, n.c, n.t, n.label, n.cmd, n.v, n.mat, n.pin, n.pout, n.bl, n.br, n.bt, n.bb, n.bw, n.bh, n.lay]), d.edges.map((e) => [e.id, e.a, e.b, e.o, e.pa, e.pb])];
 function checkKey(i) {
   const d1 = doc.diagrams[i], d2 = doc.diagrams[i + 1];
   return JSON.stringify([sepOf(i), i > 0 ? sepOf(i - 1) : '', matState.check, matState.check === 'current' ? matState.vals : 0, shape(d1), shape(d2)]);
